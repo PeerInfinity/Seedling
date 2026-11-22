@@ -18,6 +18,9 @@ package Puzzlements
 		
 		private var normType:String = "Solid";
 		private var tag:int;
+
+		/** p4h: READ-ONLY, for `Bot.botActivators`. */
+		public function get tagReadout():int { return tag; }
 		
 		public function RockLock(_x:int, _y:int, _t:int, _tag:int=-1) 
 		{

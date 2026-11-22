@@ -19,6 +19,9 @@ package Puzzlements
 		
 		private var normType:String = "Solid";
 		private var tag:int;
+
+		/** p4h: READ-ONLY, for `Bot.botActivators`. */
+		public function get tagReadout():int { return tag; }
 		
 		private var hitables:Object = ["Player", "Enemy", "Solid"];
 		

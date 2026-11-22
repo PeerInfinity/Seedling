@@ -47,6 +47,9 @@ package Pickups
 		private var openTimer:int = 0;
 		private var tag:int;
 
+		/** p4h: READ-ONLY, for `Bot.botActivators`. */
+		public function get tagReadout():int { return tag; }
+
 		public function APChest(_x:int, _y:int, _tag:int)
 		{
 			super(_x + Tile.w / 2, _y + Tile.h / 2, sprChest);

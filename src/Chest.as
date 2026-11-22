@@ -21,6 +21,9 @@ package
 		private var openTimer:int = 0;
 		private var coins:int = Math.floor(Rng.cos() * 4 + 8);
 		private var tag:int;
+
+		/** p4h: READ-ONLY, for `Bot.botActivators`. */
+		public function get tagReadout():int { return tag; }
 		
 		public function Chest(_x:int, _y:int, _tag:int=-1) 
 		{

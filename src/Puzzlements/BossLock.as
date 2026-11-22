@@ -25,6 +25,17 @@ package Puzzlements
 		
 		private const keyTimerMax:int = 60;
 		private var keyTimer:int = keyTimerMax;
+
+		/**
+		 * p4h: READ-ONLY, for `Bot.botActivators`. `alpha` and `scale` are
+		 * this class's own fields: `render()` copies them onto the graphic
+		 * and then resets the graphic to 1 (below), so between frames the
+		 * graphic always reads 1 and only these say how far the fade went.
+		 */
+		public function get tagReadout():int { return tag; }
+		public function get keyTimerReadout():int { return keyTimer; }
+		public function get alphaReadout():Number { return alpha; }
+		public function get scaleReadout():Number { return scale; }
 		
 		public function BossLock(_x:int, _y:int, _t:int=0, _tag:int=-1) 
 		{

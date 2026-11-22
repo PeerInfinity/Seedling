@@ -3,6 +3,7 @@ package
 	import flash.events.KeyboardEvent;
 	import flash.external.ExternalInterface;
 	import flash.utils.getQualifiedClassName;
+	import net.flashpunk.Entity;
 	import net.flashpunk.FP;
 	import net.flashpunk.graphics.Image;
 	import net.flashpunk.graphics.Spritemap;
@@ -11,6 +12,13 @@ package
 	import Enemies.Enemy;
 	import Enemies.ShieldBoss;
 	import Scenery.Pod;
+	import Puzzlements.Activators;
+	import Puzzlements.Lock;
+	import Puzzlements.BossLock;
+	import Puzzlements.RockLock;
+	import Puzzlements.Cover;
+	import Puzzlements.Button;
+	import Pickups.APChest;
 
 	/**
 	 * Bot — a generic, data-driven INPUT TAPE INTERPRETER compiled into the
@@ -826,7 +834,7 @@ package
 				// ⚠ ITS OWN CALLBACK, not a field on `botStatus` — see
 				// `botMobiles`. Every existing caller polls `botStatus` and
 				// is therefore byte-inert past this batch by construction.
-				ExternalInterface.addCallback("botMobiles", botMobiles);
+				ExternalInterface.addCallback("botMobiles", botMobiles); ExternalInterface.addCallback("botActivators", botActivators);
 				ExternalInterface.addCallback("botRngProbe", botRngProbe);
 				// ⚠ ITS OWN CALLBACK, on `botMobiles`' precedent and for
 				// its reason. The seam block carries `levelPersistence`'s
@@ -2694,6 +2702,74 @@ package
 				}
 			}
 			return JSON.stringify({ tick: tick, mobiles: out, pods: pods });
+		}
+
+		/**
+		 * p4h: THE LOCKS, BUTTONS AND CHESTS, a READ-ONLY roster beside
+		 * `botMobiles` and on its precedent (its own callback, so every
+		 * `botStatus` poller is byte-inert). `botMobiles` walks `Mobile`, and
+		 * none of these is one: Lock, BossLock, RockLock, Cover and Button all
+		 * extend `Puzzlements.Activators` (an `Entity`), and Chest/APChest
+		 * extend `Entity`. Nothing here writes a field.
+		 *
+		 * `activators`: one row per live Lock (and its subclasses WandLock,
+		 * ShieldLock, GrassLock, by `is`), BossLock, RockLock, Cover, Button.
+		 * `alpha`/`scale` are the graphic Image's, except on a BossLock,
+		 * whose own fields are the fade (`BossLock.alphaReadout`). `keyTimer`
+		 * is BossLock's, -1 elsewhere; `tag` is the persistence slot, -1 on
+		 * Cover and Button (they have none); `t` is the activation group.
+		 * `chests`: every live Chest and APChest (APChest is not a Mobile, so
+		 * an AP chest location is absent from `botMobiles`).
+		 */
+		public static function botActivators():String
+		{
+			var out:Array = new Array();
+			var chests:Array = new Array();
+			if (FP.world != null)
+			{
+				var classes:Array = [Lock, BossLock, RockLock, Cover, Button];
+				for each (var c:Class in classes)
+				{
+					var v:Vector.<Activators> = new Vector.<Activators>();
+					FP.world.getClass(c, v);
+					for each (var a:Activators in v)
+					{
+						var img:Image = a.graphic as Image;
+						var bl:BossLock = a as BossLock;
+						var tagOf:int = -1;
+						if (a is Lock) tagOf = (a as Lock).tagReadout;
+						else if (bl != null) tagOf = bl.tagReadout;
+						else if (a is RockLock) tagOf = (a as RockLock).tagReadout;
+						out.push({
+							cls: getQualifiedClassName(a),
+							x: a.x, y: a.y,
+							alpha: (bl != null) ? bl.alphaReadout : ((img == null) ? null : img.alpha),
+							scale: (bl != null) ? bl.scaleReadout : ((img == null) ? null : img.scale),
+							active: a._active,
+							keyTimer: (bl != null) ? bl.keyTimerReadout : -1,
+							tag: tagOf,
+							t: a.tSet,
+							type: a.type
+						});
+					}
+				}
+				var ev:Vector.<Entity> = new Vector.<Entity>();
+				FP.world.getClass(Chest, ev);
+				FP.world.getClass(APChest, ev);
+				for each (var e:Entity in ev)
+				{
+					var spr:Spritemap = e.graphic as Spritemap;
+					chests.push({
+						cls: getQualifiedClassName(e),
+						x: e.x, y: e.y,
+						type: e.type,
+						frame: (spr == null) ? null : spr.frame,
+						alpha: (spr == null) ? null : spr.alpha,
+						tag: (e is APChest) ? (e as APChest).tagReadout : (e as Chest).tagReadout
+					});
+				}
+			}
+			return JSON.stringify({ tick: tick, activators: out, chests: chests });
 		}
 
 		private static function mobileRow(m:Mobile):Object
