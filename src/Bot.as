@@ -1,6 +1,7 @@
 package
 {
 	import flash.events.KeyboardEvent;
+	import flash.geom.Point;
 	import flash.external.ExternalInterface;
 	import flash.utils.getQualifiedClassName;
 	import net.flashpunk.Entity;
@@ -617,6 +618,29 @@ package
 		 * checkable.
 		 */
 		private static var beginEntry:Object = null;
+
+		/**
+		 * p4h: THE CHECKPOINT AT LOAD. `Game.playerPosition` is the room's
+		 * respawn point, and constructors can rewrite it on the frame the room
+		 * is built: `LavaBoss` sets (152, 176) in its constructor
+		 * (Enemies/LavaBoss.as:53), so a poll that samples the live value
+		 * only after the room has run reads the rewrite and never the value a
+		 * load produced, or (the L82 bug) misses a one-frame value entirely.
+		 * Latched ONCE per world: armed by `latchBeginEntry` (every
+		 * `Game.begin()`), taken at the first `Bot.update` after that world's
+		 * constructors AND its first update, cleared by `botLoadTape`.
+		 * The other writers run mid-room and are the live `checkpoint`'s:
+		 * BossTotem.as:296 (`playerPosSet` when the fight starts, in
+		 * `update`), FallRockLarge.as:121 ((72, 104) when the third boss is
+		 * spawned, in `update`), `Game.loadLevelXML` (a `<player>` element,
+		 * Game.as:2246, during the build) and `LevelSet.applyStart` (the boot
+		 * spawn, LevelSet.as:457). `Game`'s own constructor writes the
+		 * arrival point (Game.as:677). All go through the one setter
+		 * (Game.as:555-561), which also writes Main.playerPositionX/Y.
+		 */
+		private static var cpAtLoad:Object = null;
+		private static var cpAwait:Boolean = false;
+		private static var cpWorld:Object = null;
 
 		// ── sinceBegin (seedling-wasm-leak L4 item 4c, ⚖ user 2026-10-03) ──
 		//
@@ -1679,6 +1703,10 @@ package
 				tapeVersion = version;
 
 				holdDeclared = newHold;
+				// p4h: the checkpoint latch is per world AND per tape; the
+				// next `Game.begin()` re-arms it.
+				cpAtLoad = null;
+				cpAwait = false;
 
 				loaded = true;
 				armed = false;
@@ -2222,6 +2250,10 @@ package
 				// the next `view()` will read. Between frames nothing else writes
 				// `FP.camera`, so a poll reads the last frame's own value.
 				camera: { x: FP.camera.x, y: FP.camera.y, shake: Game.shake },
+				// p4h: the live respawn point, and the one latched per world
+				// after its constructors and first update (`cpAtLoad`).
+				checkpoint: checkpointReadout(),
+				checkpoint_at_load: cpAtLoad,
 				// The pinned mixer's own numbers for the ONE set with a
 				// gameplay reader. `len_frames` 0 on a set that has played
 				// means `Sfx.length` did not answer — see `Music.pinPlayed`,
@@ -2454,6 +2486,10 @@ package
 			o["fp.seed"] = FP.randomSeedLive;
 			o["save.time"] = Main.time;
 			beginEntry = o;
+			// p4h: a new world, a new checkpoint latch.
+			cpAtLoad = null;
+			cpAwait = true;
+			cpWorld = FP.world;
 			// 4c: a new world, a new count.
 			sbStepped = 0;
 			sbDead = 0;
@@ -2473,6 +2509,31 @@ package
 		 * 4c: one frame of the since-begin record. Called by `Main.update`
 		 * after `Bot.update()`, only on a frame the world steps for.
 		 */
+		/**
+		 * p4h: take `cpAtLoad` once the world `latchBeginEntry` armed it for
+		 * has run at least one update (`sinceBeginStep` counts every update,
+		 * dead or stepped), so its constructors and its first update are both
+		 * in the value. A world that moved on first is skipped: the next
+		 * `begin()` re-arms.
+		 */
+		private static function checkpointReadout():Object
+		{
+			var game:Game = FP.world as Game;
+			if (game == null || game.playerPosition == null) return null;
+			return { x: game.playerPosition.x, y: game.playerPosition.y };
+		}
+
+		private static function checkpointLatchStep():void
+		{
+			if (!cpAwait) return;
+			var game:Game = FP.world as Game;
+			if (game == null || FP.world != cpWorld) return;
+			if (sbStepped + sbDead < 1) return;
+			var pp:Point = game.playerPosition;
+			cpAtLoad = (pp == null) ? null : { level: game.level, x: pp.x, y: pp.y, tick: tick };
+			cpAwait = false;
+		}
+
 		public static function sinceBeginStep():void
 		{
 			if (pendingWorld != null) return;
@@ -3272,6 +3333,8 @@ package
 			// the room is fading. Gating this on `armed` would make the swim
 			// clock jump at exactly the boundaries the director cuts on.
 			if (pinSoundClock) Music.pinStep();
+			// p4h: READ-ONLY; it reads the world and writes nothing of it.
+			checkpointLatchStep();
 
 			// ── ⛓⛓⛓ R9 SLICE 12g' (§46, ⚖ 58's (F)): THE ARM WAITS FOR THE
 			//    WORLD SWAP TO LAND — AND IT IS AN IDENTITY TEST BECAUSE
