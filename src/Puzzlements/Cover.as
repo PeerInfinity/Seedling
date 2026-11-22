@@ -7,6 +7,7 @@ package Puzzlements
 	import net.flashpunk.graphics.Spritemap;
 	import net.flashpunk.FP;
 	import Scenery.Tile;
+	import Pickups.APChest;
 	/**
 	 * ...
 	 * @author Time
@@ -54,7 +55,7 @@ package Puzzlements
 				{
 					for each(var c:Entity in v)
 					{
-						if (c is Chest) //Anything that can go underneath a cover can go here
+						if (c is Chest || c is APChest) //Anything that can go underneath a cover can go here
 						{
 							reset();
 						}

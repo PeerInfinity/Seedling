@@ -2324,10 +2324,17 @@ package
 				for each (o in xml.objects[0].rock3) { add(new Rock(o.@x, o.@y, 2)); }
 				for each (o in xml.objects[0].rock4) { add(new Rock(o.@x, o.@y, 3)); }
 				for each (o in xml.objects[0].pole) { add(new Pole(o.@x, o.@y)); }
-				// ⛓ M1: Archipelago's own placement. Two attributes and no more
-				// — `@tag` is the persistence slot AND the location's address,
-				// `@look` names the sprite. See `Pickups/APItem.as`.
-				for each (o in xml.objects[0].apitem) { add(new APItem(o.@x, o.@y, o.@tag, o.@look)); }
+				// ⛓ M1: Archipelago's own placement. `@tag` is the persistence
+				// slot AND the location's address, `@look` names the sprite.
+				// See `Pickups/APItem.as`. p4h: `@kind="chest"` marks a
+				// location that stood in a vanilla chest; it is built as the
+				// Solid, open-from-below `Pickups/APChest.as`. No `@kind` (or
+				// any other value) is the overlap pickup, as before.
+				for each (o in xml.objects[0].apitem)
+				{
+					if (String(o.@kind) == "chest") add(new APChest(o.@x, o.@y, o.@tag));
+					else add(new APItem(o.@x, o.@y, o.@tag, o.@look));
+				}
 				for each (o in xml.objects[0].sword) { add(new Sword(o.@x, o.@y, o.@tag)); }
 				for each (o in xml.objects[0].feather) { add(new Feather(o.@x, o.@y, o.@tag)); }
 				for each (o in xml.objects[0].ghostspear) { add(new GhostSpear(o.@x, o.@y, o.@tag)); }
