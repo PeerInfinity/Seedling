@@ -30,6 +30,8 @@ package Enemies
 		public var maxWhirlpools:int = 1;
 		private var activated:Boolean = false;
 		private var dead:Boolean = false;
+		private var whirlIndex:int = 0; // Whirlpool candidates tried (Pattern's counter)
+		private var tentacleIndex:int = 0; // Tentacle candidates tried
 		
 		private var tag:int;
 		
@@ -135,8 +137,9 @@ package Enemies
 					var created:int = 0;
 					while (FP.world.classCount(Whirlpool) + created < maxWhirlpools && tries <= 100)
 					{
-						xpos = Math.random() * (spawnRect.width - whirlpoolMargin.x - whirlpoolMargin.width) + spawnRect.x + whirlpoolMargin.x;
-						ypos = Math.random() * (spawnRect.height - whirlpoolMargin.y - whirlpoolMargin.height) + spawnRect.y + whirlpoolMargin.y;
+						whirlIndex++;
+						xpos = Pattern.vdc(whirlIndex, 2) * (spawnRect.width - whirlpoolMargin.x - whirlpoolMargin.width) + spawnRect.x + whirlpoolMargin.x;
+						ypos = Pattern.vdc(whirlIndex, 3) * (spawnRect.height - whirlpoolMargin.y - whirlpoolMargin.height) + spawnRect.y + whirlpoolMargin.y;
 						
 						for each (cTent in v)
 						{
@@ -154,6 +157,10 @@ package Enemies
 								break;
 							}
 						}
+						if (!cont)
+						{
+							break; // `cont` is never reset in this loop, so no later try could pass: stop, and keep the next candidate for next tick
+						}
 						if (cont)
 						{
 							FP.world.add(new Whirlpool(xpos - Tile.w, ypos - Tile.h, true));
@@ -164,8 +171,9 @@ package Enemies
 					cont = true;
 					if (FP.world.classCount(Tentacle) < maxTentacles)
 					{
-						xpos = Math.random() * (spawnRect.width - tentacleMargin.x - tentacleMargin.width) + spawnRect.x + tentacleMargin.x;
-						ypos = Math.random() * (spawnRect.height - tentacleMargin.y - tentacleMargin.height) + spawnRect.y + tentacleMargin.y;
+						tentacleIndex++;
+						xpos = Pattern.vdc(tentacleIndex, 2) * (spawnRect.width - tentacleMargin.x - tentacleMargin.width) + spawnRect.x + tentacleMargin.x;
+						ypos = Pattern.vdc(tentacleIndex, 3) * (spawnRect.height - tentacleMargin.y - tentacleMargin.height) + spawnRect.y + tentacleMargin.y;
 						
 						for each (cTent in v)
 						{

@@ -22,7 +22,7 @@ package Scenery
 		private var goto:int;
 		private var startingSpeed:Number = 6;
 		
-		public function RockFall(_x:int, _y:int) 
+		public function RockFall(_x:int, _y:int, _scale:Number = 0.5) 
 		{
 			super(_x, _y - fallHeight, sprRockFall);
 			goto = _y;
@@ -30,7 +30,7 @@ package Scenery
 			angleRate *= FP.choose(1, -1);
 			
 			sprRockFall.centerOO();
-			sprRockFall.scale = Math.random() / 2 + 0.25;
+			sprRockFall.scale = _scale;
 			sprRockFall.scaleX = FP.choose(1, -1);
 			sprRockFall.add("break", [0, 1, 2, 3, 4, 5, 6, 7], 15);
 			

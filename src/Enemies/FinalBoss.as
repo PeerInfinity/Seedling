@@ -35,6 +35,8 @@ package Enemies
 		private var pods:Vector.<Pod> = new Vector.<Pod>();
 		private var cpod:int = 0; // The pod that you're currently going to
 		private var hitThisSequence:Boolean = false;
+		private var rockIndex:int = 0; // Rocks dropped this barrage (Pattern's counter)
+		private var walkTicks:int = 0; // Walk ticks this leg (the grenade's counter)
 		
 		private var tag:int;
 		
@@ -139,9 +141,10 @@ package Enemies
 				p = FP.world.nearestToEntity("Player", this) as Player;
 				if (p)
 				{
-					if (!Math.floor(Math.random() * rockFrequency))
+					if (rockfallTime % rockFrequency == 0)
 					{
-						FP.world.add(new RockFall(p.x + p.v.x * stepsAhead + Math.random() * radius * 2 - radius, p.y + p.v.y * stepsAhead + Math.random() * radius * 2 - radius));
+						rockIndex++;
+						FP.world.add(new RockFall(p.x + p.v.x * stepsAhead + Pattern.vdc(rockIndex, 2) * radius * 2 - radius, p.y + p.v.y * stepsAhead + Pattern.vdc(rockIndex, 3) * radius * 2 - radius, Pattern.vdc(rockIndex, 5) / 2 + 0.25));
 					}
 				}
 			}
@@ -155,7 +158,8 @@ package Enemies
 			else if (v.length <= moveSpeed)
 			{
 				const grenadeFrequency:int = 40;
-				if (!Math.floor(Math.random() * grenadeFrequency))
+				walkTicks++;
+				if (walkTicks % grenadeFrequency == 0)
 				{
 					FP.world.add(new Grenade(x - 8, y - 8, true, 30));
 				}
@@ -176,6 +180,8 @@ package Enemies
 						x = pod.x;
 						y = pod.y+1;
 						rockfallTime = rockfallTimeMax;
+						rockIndex = 0;
+						walkTicks = 0;
 						pods[cpod].open = false;
 					}
 				}
@@ -213,7 +219,7 @@ package Enemies
 					const n:int = 5;
 					for (var i:int = 0; i < n; i++)
 					{
-						FP.world.add(new RockFall(120 + Math.random() * 8 - 4, i / n * Tile.h * 2));
+						FP.world.add(new RockFall(120 + (i + 0.5) / n * 8 - 4, i / n * Tile.h * 2, Pattern.vdc(i + 1, 5) / 2 + 0.25));
 					}
 					Button.activateAll(null, 0, true);
 					if (Game.checkPersistence(tag))
