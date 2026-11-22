@@ -396,6 +396,27 @@ package
 		private static var pendEquipTick:Array = new Array();
 
 		/**
+		 * p4h, tape version 13: THE SECONDARY SLOT, the `equips` shape for
+		 * `Main.secondary`. `secondaries: [{t, slot}]` writes the slot at
+		 * observation tick t, right after that tick's equips. The upper bound
+		 * is checked late for the reason `pendEquipSlot` gives, in the same
+		 * drain.
+		 *
+		 * A secondary EQUAL to `Main.primary` is allowed, because the menu
+		 * allows it: `Inventory.update` writes `Main.secondary = selected`
+		 * (Inventory.as:213-217) with no test against `Main.primary`, no swap
+		 * and no refusal, and a fresh save has both at 0. So every
+		 * `0 <= slot < itemCount` is a state the menu can produce, and
+		 * nothing else is.
+		 */
+		private static var secondaryTick:Array = new Array();
+		private static var secondarySlot:Array = new Array();
+		/** Sticky report: which secondaries fired, and at which observation tick. */
+		private static var secondariesFired:Array = new Array();
+		private static var pendSecondarySlot:Array = new Array();
+		private static var pendSecondaryTick:Array = new Array();
+
+		/**
 		 * R5 slice 23, tape version 6: THE SAVE-ARRAY BOOT BLOCK.
 		 *
 		 * ── The wall this exists to remove ───────────────────────────────
@@ -920,8 +941,9 @@ package
 				// 9, 10 and 11 are MODEL-ONLY (tapeFormat.js
 				// `gameVisibleTape` drops everything they added), so no
 				// projection ever carries them and they stay refused.
-				if (version < 1 || (version > 8 && version != 12))
-					return "error:tape_version must be 1, 2, 3, 4, 5, 6, 7, 8 or 12, got "
+				// p4h: 13 adds `secondaries`.
+				if (version < 1 || (version > 8 && version != 12 && version != 13))
+					return "error:tape_version must be 1, 2, 3, 4, 5, 6, 7, 8, 12 or 13, got "
 						+ t.tape_version;
 				if (t.game != "seedling")
 					return "error:game must be seedling, got " + t.game;
@@ -948,6 +970,8 @@ package
 				var newPersistTag:Array = new Array();
 				var newEquipTick:Array = new Array();
 				var newEquipSlot:Array = new Array();
+				var newSecondaryTick:Array = new Array();
+				var newSecondarySlot:Array = new Array();
 				var newPinSound:Boolean = false;
 				var newPinDeadFrames:Boolean = false;
 				var newSaveTotem:Array = new Array();
@@ -1555,6 +1579,43 @@ package
 					newHold = Boolean(t.hold);
 				}
 
+				// ── the version 13 field: secondaries ─────────────────────
+				// VALUE-SCOPED like `equips` and for its reason: a parsed
+				// tape below 13 may arrive carrying `secondaries: []`.
+				if (version < 13)
+				{
+					if (t.secondaries != null && (t.secondaries as Array) != null
+						&& (t.secondaries as Array).length > 0)
+						return "error:tape_version " + version
+							+ " means secondaries: [] BY DEFINITION";
+				}
+				else
+				{
+					if (!(t.secondaries is Array))
+						return "error:secondaries must be an array on a tape_version 13 tape";
+					var secs:Array = t.secondaries as Array;
+					for (j = 0; j < secs.length; j++)
+					{
+						var sq:Object = secs[j];
+						if (sq == null)
+							return "error:secondaries[" + j + "] must be {t, slot}";
+						var st:int = int(sq.t);
+						var ss:int = int(sq.slot);
+						if (st < 0)
+							return "error:secondaries[" + j + "].t must be >= 0";
+						// The upper bound is deferred (`pendSecondarySlot`).
+						if (ss < 0)
+							return "error:secondaries[" + j + "].slot must be >= 0";
+						for (var sj:int = 0; sj < newSecondaryTick.length; sj++)
+						{
+							if (int(newSecondaryTick[sj]) == st)
+								return "error:secondaries[" + j + "] duplicates tick " + st;
+						}
+						newSecondaryTick.push(st);
+						newSecondarySlot.push(ss);
+					}
+				}
+
 				spanCode = codes;
 				spanFrom = froms;
 				spanTo = tos;
@@ -1582,6 +1643,11 @@ package
 				equipsFired = new Array();
 				pendEquipSlot = new Array();
 				pendEquipTick = new Array();
+				secondaryTick = newSecondaryTick;
+				secondarySlot = newSecondarySlot;
+				secondariesFired = new Array();
+				pendSecondarySlot = new Array();
+				pendSecondaryTick = new Array();
 				pinSoundClock = newPinSound;
 				pinDeadFrames = newPinDeadFrames;
 				rngSeed = newRngSeed;
@@ -1933,6 +1999,9 @@ package
 			equipsFired = new Array();
 			pendEquipSlot = new Array();
 			pendEquipTick = new Array();
+			secondariesFired = new Array();
+			pendSecondarySlot = new Array();
+			pendSecondaryTick = new Array();
 			clearObservations();
 			return "ok";
 		}
@@ -2099,6 +2168,8 @@ package
 				secondary: Main.secondary,
 				inventory_slots: slotsReadout(),
 				equips: equipsFired,
+				// p4h (v13): the `secondaries` directive, sticky like `equips`.
+				secondaries: secondariesFired,
 				// `Player.drownTimer` is CUMULATIVE and is never reset once a
 				// hazard has touched it — the only writes are `= drownTimerMax`
 				// on the first contact tick, the decrement, and `drown()`'s own
@@ -2828,6 +2899,24 @@ package
 		}
 
 		/**
+		 * p4h: apply any secondary naming observation tick `t`. Called right
+		 * AFTER `applyEquipsFor` on the same observation, so grant, equip and
+		 * secondary can all share t=0.
+		 */
+		private static function applySecondariesFor(t:int):void
+		{
+			for (var i:int = 0; i < secondaryTick.length; i++)
+			{
+				if (int(secondaryTick[i]) != t) continue;
+				var slot:int = int(secondarySlot[i]);
+				Main.secondary = slot;
+				secondariesFired.push({ t: t, slot: slot });
+				pendSecondarySlot.push(slot);
+				pendSecondaryTick.push(t);
+			}
+		}
+
+		/**
 		 * Drain the deferred slot checks, once the inventory exists.
 		 *
 		 * ⚠ The FAILURE STOPS THE TAPE rather than only setting `errorText`.
@@ -2839,7 +2928,7 @@ package
 		 */
 		private static function drainEquipChecks():void
 		{
-			if (pendEquipTick.length == 0) return;
+			if (pendEquipTick.length == 0 && pendSecondaryTick.length == 0) return;
 			if (Inventory.itemCount <= 0) return;
 			for (var i:int = 0; i < pendEquipTick.length; i++)
 			{
@@ -2857,6 +2946,21 @@ package
 			}
 			pendEquipSlot = new Array();
 			pendEquipTick = new Array();
+			// p4h: the secondaries, the same check and the same stop.
+			for (i = 0; i < pendSecondaryTick.length; i++)
+			{
+				slot = int(pendSecondarySlot[i]);
+				if (slot < Inventory.itemCount) continue;
+				errorText = "secondary at tick " + pendSecondaryTick[i] + " selected slot "
+					+ slot + " but the inventory holds " + Inventory.itemCount
+					+ " item(s); useItem on an out-of-range slot is a silent no-op";
+				latchSeam(true, "secondary check failed: " + errorText);
+				armed = false;
+				finished = true;
+				return;
+			}
+			pendSecondarySlot = new Array();
+			pendSecondaryTick = new Array();
 		}
 
 		/**
@@ -3244,6 +3348,8 @@ package
 			// R4: the slot selection, on the same observation and AFTER the
 			// grants, so a segment can inherit `spear` and select it at t=0.
 			applyEquipsFor(tick);
+			// p4h: the secondary slot, after the equip on the same tick.
+			applySecondariesFor(tick);
 			drainEquipChecks();
 			if (!armed) return;
 
@@ -3295,6 +3401,13 @@ package
 				if (pendEquipTick.length > 0)
 				{
 					errorText = "equip at tick " + pendEquipTick[0] + " was never "
+						+ "validated: the inventory was empty for the whole tape, so "
+						+ "the slot cannot have held anything and every press was a "
+						+ "silent no-op";
+				}
+				else if (pendSecondaryTick.length > 0)
+				{
+					errorText = "secondary at tick " + pendSecondaryTick[0] + " was never "
 						+ "validated: the inventory was empty for the whole tape, so "
 						+ "the slot cannot have held anything and every press was a "
 						+ "silent no-op";
