@@ -227,6 +227,11 @@ package
 		 */
 		public static function pinFault(why:String):void
 		{
+			// p4h (d′): a fault AFTER the tape finished must not re-latch the
+			// seam. `pinSoundClock` stays on past the finish, so a pinned
+			// sound first played afterwards could reach here with a clean
+			// `errorText` and overwrite `seam["save.time"]` with a later one.
+			if (finished) return;
 			if (errorText != "") return;
 			errorText = why;
 			// ⚠ R7: A FAILURE DISARM LATCHES WHAT IT CAN AND SAYS SO. The
